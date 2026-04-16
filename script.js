@@ -7,6 +7,17 @@
 // - used to determine when the last track has loaded
 let numLoading = undefined;
 
+const AD_TIME_START = 7 * 60 * 60;
+const AD_TIME_END = 19 * 60 * 60 - 1;  // 18:59:59
+const AD_TIME_SOON_THRESHOLD = 15 * 60;
+
+const ADTIME_NOTE_NOT_TIME = 'Nyt ei ole mainosaika.';
+const ADTIME_NOTE_ENDING_SOON = 'Mainosaika loppuu kohta, varmista että ehdit soittaa viimeiset mainokset sitä ennen!';
+const ADTIME_NOTE_STARTING_SOON = 'Mainosaika ei ole vielä alkanut, älä soita mainoksia etuajassa.';
+
+const ADTIME_NOTICE_CLASS = 'alert alert-info';
+const ADTIME_WARNING_CLASS = 'alert alert-warning';
+
 /** Local Storage key for the replay protector data. */
 const LS_REPLAY_PROTECTOR = 'mainossoitin.wappuradio.fi-replay';
 
@@ -273,6 +284,57 @@ function checkReplay(breakTime) {
     }
 }
 
+function getSecondsIntoDay() {
+    const date = new Date();
+    return date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds();
+}
+
+function checkAdTime() {
+    const currentSeconds = getSecondsIntoDay();
+    const adTimeNote = document.getElementById('ad-time-notice');
+
+    if ( currentSeconds > AD_TIME_START && currentSeconds < AD_TIME_END ) {
+        if ( AD_TIME_END - currentSeconds < AD_TIME_SOON_THRESHOLD ) {
+            if ( adTimeNote.innerText !== ADTIME_NOTE_ENDING_SOON ) {
+                adTimeNote.innerText = ADTIME_NOTE_ENDING_SOON;
+            }
+
+            if ( adTimeNote.className !== ADTIME_WARNING_CLASS ) {
+                adTimeNote.className = ADTIME_WARNING_CLASS;
+            }
+
+            if ( adTimeNote.style.visibility === 'hidden' ) {
+                adTimeNote.style.visibility = 'visible';
+            }
+
+            return;
+        }
+
+        if ( adTimeNote.style.visibility !== 'hidden' ) {
+            adTimeNote.style.visibility = 'hidden';
+        }
+
+        return;
+    }
+
+    const startingSoon = currentSeconds < AD_TIME_START && AD_TIME_START - currentSeconds < AD_TIME_SOON_THRESHOLD;
+
+    const wantedText = startingSoon ? ADTIME_NOTE_STARTING_SOON : ADTIME_NOTE_NOT_TIME;
+    const wantedClass = startingSoon ? ADTIME_WARNING_CLASS : ADTIME_NOTICE_CLASS;
+
+    if ( adTimeNote.innerText !== wantedText ) {
+        adTimeNote.innerText = wantedText;
+    }
+
+    if ( adTimeNote.className !== wantedClass ) {
+        adTimeNote.className = wantedClass;
+    }
+
+    if ( adTimeNote.style.visibility !== 'visible' ) {
+        adTimeNote.style.visibility = 'visible';
+    }
+}
+
 function main() {
 
     // List the break times
@@ -299,6 +361,10 @@ function main() {
 
         // breakLoaded() is called when all tracks are loaded via the oncanplaythrough event and numLoading counter.
     });
+
+    setInterval(checkAdTime, 15 * 1000);
+    // Run once after DOM has been parsed
+    setTimeout(checkAdTime, 1);
 }
 
 /*
