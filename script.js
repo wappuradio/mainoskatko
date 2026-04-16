@@ -7,6 +7,12 @@
 // - used to determine when the last track has loaded
 let numLoading = undefined;
 
+/** Local Storage key for the replay protector data. */
+const LS_REPLAY_PROTECTOR = 'mainossoitin.wappuradio.fi-replay';
+
+/** HTML attribute for storing the replay protector time. */
+const ATTR_REPLAY_PROTECTOR = 'data-replay-time';
+
 /**
  *  Loading breaks
  *  Expect a nginx server with JSON format autoindex enabled.
@@ -53,10 +59,10 @@ function getClosest(breaks) {
         const h = parseInt(breakTimeString.substring(0, 2));
         const m = parseInt(breakTimeString.substring(2,4));
 
-        // Construct a new date/time today, but with a HH:MM:00
+        // Construct a new date/time today, but with a HH:MM:00.000
         // timestamp from the given break time
         let breakTime = new Date();
-        breakTime.setHours(h, m, 0);
+        breakTime.setHours(h, m, 0, 0);
 
         const distance = Math.abs(now - breakTime);
 
@@ -78,10 +84,11 @@ function getClosest(breaks) {
 async function getBreakContents(breakTime) {
     const r = await fetch(`/katkot/${breakTime}/`);
     const data = await r.json();
-    return data.map((track) => {
+    const breakContents = data.map((track) => {
         track['url'] = `/katkot/${breakTime}/${track.name}`;
         return track;
-    })
+    });
+    return { breakTime, breakContents };
 }
 
 /* Creating the DOM elements */
@@ -140,10 +147,16 @@ function breakLoaded() {
 /**
  * Play button pressed. Start playback from the first track
  */
-async function startPlaying() {
+async function startPlaying(event) {
     const tracks = document.getElementsByTagName("audio");
     const firstTrack = tracks[0];
     await firstTrack.play();
+
+    // Store that we played this break already.
+    const breakTime = event.target && event.target.getAttribute(ATTR_REPLAY_PROTECTOR);
+    if (breakTime) {
+        localStorage.setItem(LS_REPLAY_PROTECTOR, breakTime);
+    }
 }
 
 /**
@@ -154,6 +167,10 @@ async function trackFinished(event) {
     const nextTrack = findNext(finishedTitle);
     if (nextTrack) {
         await nextTrack.play();
+    } else {
+        // Show the replay protector once the current ad break has finished playing.
+        const replayWarning = document.getElementById('replay-protector');
+        replayWarning.style.visibility = 'block';
     }
 }
 
@@ -232,6 +249,30 @@ function checkBreak(breaks, oldClosest) {
     }
 }
 
+/**
+ * Check if the replay protector should be displayed based on localstorage data,
+ * and store the timestamp into a HTML attribute for future use.
+ */
+function checkReplay(breakTime) {
+    const h = parseInt(breakTime.substring(0, 2));
+    const m = parseInt(breakTime.substring(2,4));
+
+    // Construct a new date/time today, but with a HH:MM:00.000
+    // timestamp from the given break time
+    let date = new Date();
+    date.setHours(h, m, 0, 0);
+    const dateString = date.toISOString();
+
+    const playButton = document.getElementById('masterPlay');
+    playButton.setAttribute(ATTR_REPLAY_PROTECTOR, dateString);
+
+    const lastTime = localStorage.getItem(LS_REPLAY_PROTECTOR);
+    if (lastTime === dateString) {
+        const replayWarning = document.getElementById('replay-protector');
+        replayWarning.style.display = 'block';
+    }
+}
+
 function main() {
 
     // List the break times
@@ -245,7 +286,9 @@ function main() {
 
         // ... and get the tracks associated with the closest break
         return getBreakContents(closest);
-    }).then((breakContents) => {
+    }).then(({ breakTime, breakContents }) => {
+        checkReplay(breakTime);
+
         // initialize the counter which is used to determine when all tracks are loaded
         numLoading = breakContents.length;
 
@@ -269,3 +312,4 @@ if (perfEntries[0].type === "back_forward") {
 }
 
 main();
+
