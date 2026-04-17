@@ -170,7 +170,7 @@ async function trackFinished(event) {
     } else {
         // Show the replay protector once the current ad break has finished playing.
         const replayWarning = document.getElementById('replay-protector');
-        replayWarning.style.visibility = 'block';
+        replayWarning.style.display = 'block';
     }
 }
 
